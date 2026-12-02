@@ -18,7 +18,7 @@ Runs an off-the-shelf model locally and generates a poem from a fixed test promp
 1. Create and activate a virtual environment, then install the dependencies:
 
    ```
-   pip install torch transformers safetensors pytest
+   pip install -r requirements.txt
    ```
 
 2. Download the model into `model/` (excluded from Git):

@@ -27,7 +27,10 @@ def test_tokens_per_second_rejects_non_positive_time(elapsed):
 
 
 def test_peak_memory_is_positive():
-    assert run.peak_memory_mib() > 0
+    memory = run.peak_memory_mib()
+    if memory is None:
+        pytest.skip("peak memory not available on this system (Windows)")
+    assert memory > 0
 
 
 def test_save_result_round_trip(tmp_path):
@@ -39,7 +42,10 @@ def test_save_result_round_trip(tmp_path):
 
 @pytest.mark.skipif(not run.MODEL_DIR.exists(), reason="model files not present (CI)")
 def test_generate_produces_text():
-    text, count, elapsed = run.generate(run.MODEL_DIR, run.PROMPT, max_new_tokens=20)
+    tokenizer, model = run.load_model(run.MODEL_DIR)
+    text, count, elapsed = run.generate(
+        tokenizer, model, run.PROMPT, max_new_tokens=20
+    )
     assert text.strip()
     assert count > 0
     assert elapsed > 0

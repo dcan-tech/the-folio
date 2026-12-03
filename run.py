@@ -1,8 +1,6 @@
-
 """TF-18: Run a local language model and record generation metrics."""
 
 import json
-import resource
 import sys
 import time
 from pathlib import Path
@@ -26,7 +24,14 @@ def tokens_per_second(token_count, elapsed_seconds):
 
 
 def peak_memory_mib():
-    """Return peak process memory in MiB (Linux reports ru_maxrss in KiB)."""
+    """Peak memory of this process in MiB, or None where unsupported (Windows).
+
+    Linux reports ru_maxrss in KiB.
+    """
+    try:
+        import resource
+    except ImportError:
+        return None
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 
 
@@ -37,10 +42,10 @@ def save_result(path, record):
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 
-def generate(model_dir, prompt, max_new_tokens):
-    """Generate text using a locally stored model.
+def load_model(model_dir):
+    """Load the tokenizer and model from local files.
 
-    Return the generated text, token count, and elapsed time.
+    Call once and reuse the result for every generate() call.
     """
     # Keep model dependencies separate from helper functions used in CI.
     import torch
@@ -57,6 +62,15 @@ def generate(model_dir, prompt, max_new_tokens):
         dtype=torch.float32,
     )
     model.eval()
+    return tokenizer, model
+
+
+def generate(tokenizer, model, prompt, max_new_tokens):
+    """Generate text with an already loaded model.
+
+    Return the generated text, token count, and elapsed time.
+    """
+    import torch
 
     inputs = tokenizer.apply_chat_template(
         build_messages(prompt),
@@ -84,14 +98,18 @@ def main():
         sys.exit(f"Model folder not found: {MODEL_DIR}")
 
     print("Loading Qwen...")
-    poem, count, elapsed = generate(MODEL_DIR, PROMPT, MAX_NEW_TOKENS)
+    tokenizer, model = load_model(MODEL_DIR)
+    poem, count, elapsed = generate(tokenizer, model, PROMPT, MAX_NEW_TOKENS)
     speed = tokens_per_second(count, elapsed)
     memory = peak_memory_mib()
 
     print(poem)
     print(f"Time: {elapsed:.2f} seconds")
     print(f"Speed: {speed:.2f} tokens/second")
-    print(f"Peak memory: {memory:.0f} MiB")
+    if memory is None:
+        print("Peak memory: not available on this system")
+    else:
+        print(f"Peak memory: {memory:.0f} MiB")
 
     save_result(
         RESULTS_PATH,
@@ -110,7 +128,7 @@ def main():
                 "generation_seconds": round(elapsed, 2),
                 "new_tokens": count,
                 "tokens_per_second": round(speed, 2),
-                "peak_memory_mib": round(memory),
+                "peak_memory_mib": round(memory) if memory is not None else None,
             },
         },
     )
